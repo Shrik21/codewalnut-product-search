@@ -131,7 +131,7 @@ Warmed p95 stayed well under the 200 ms diagnostic goal on this machine. Correct
 
 Implemented with Cursor (Grok 4.7). Checked with:
 
-- `cd backend && ./mvnw test` — 58 tests, including `MongoProductSearchIntegrationTest` against Testcontainers MongoDB
+- `cd backend && ./mvnw test` — 53 tests; 9 of them are `MongoProductSearchIntegrationTest` against Testcontainers MongoDB and are skipped when Docker is not available
 - `cd frontend && npm test` — 10 Vitest tests
 - `cd frontend && npm run build`
 - `cd frontend && npm run test:e2e` — 3 Playwright journeys

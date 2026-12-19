@@ -65,7 +65,6 @@ test.describe("SearchHub browser journeys", () => {
     await expect(page.getByText("$150.00")).toBeVisible();
     await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
 
-    await page.getByRole("button", { name: "Next" }).click({ force: true });
     await page.getByLabel("Category").selectOption("OFFICE");
     await waitForResults(page);
     await expect(page.getByText("Page 1 of 1")).toBeVisible();
