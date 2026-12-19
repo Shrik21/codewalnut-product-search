@@ -39,13 +39,24 @@ MongoDB listens on `mongodb://localhost:27017/searchhub`. Override it with `MONG
 
 ## Tests
 
-Automated tests do not need Docker. The `test` profile uses an in-memory catalog that applies the same prefix bounds, active filter, sort, and pagination as MongoDB.
+Fast backend tests use the `test` profile and an in-memory catalog that applies the same prefix bounds, active filter, sort, and pagination as MongoDB. The real-MongoDB integration test starts MongoDB 7 with Testcontainers and needs a working Docker daemon.
 
 ```bash
 cd backend && ./mvnw test
 cd frontend && npm test
 cd frontend && npm run build
 ```
+
+Playwright covers three browser journeys against the running stack (MongoDB, the API, and the Vite page):
+
+```bash
+docker compose up -d
+cd frontend
+npx playwright install chromium
+npm run test:e2e
+```
+
+`npm run test:e2e` starts the API and Vite when they are not already running. The journeys filter by prefix and category, page with Previous/Next, reset the page when the query or category changes, show the empty `.*` state, surface API errors, and keep newer results when an earlier search response is delayed.
 
 ## API
 
@@ -71,18 +82,59 @@ Products live in MongoDB collection `products`.
 - Pagination is `skip` / `limit` in the query. `total` is an exact count of the same filter before paging.
 - Indexes: `{ active: 1, nameKey: 1, _id: 1 }` and `{ active: 1, category: 1, nameKey: 1, _id: 1 }`.
 
-`ProductCatalog` is the query port. `MongoProductCatalog` is the default implementation. Tests bind an in-memory implementation so the suite stays deterministic without a database.
+`ProductCatalog` is the query port. `MongoProductCatalog` is the default implementation. Unit tests bind an in-memory implementation so that suite stays deterministic without a database.
 
-The React page debounces the name field by 300ms, resets to page 0 when the query or category changes, and cancels stale searches with `AbortController` plus a request sequence number.
+The React page uses a combined search bar, card or table results, and optional dark mode. It debounces the name field by 300ms, resets to page 0 when the query or category changes, and cancels stale searches with `AbortController` plus a request sequence number.
+
+## Performance & Scaling
+
+Measured on this Linux VM after seeding the full catalog:
+
+| Item | Value |
+| --- | --- |
+| Hardware | 4 vCPU Intel Xeon, 15 GiB RAM, Linux 6.12 |
+| Runtime | OpenJDK 21.0.13, MongoDB 7.0.50 in Docker, API on the same host |
+| Seed | 50,007 documents (50,000 generated + 7 fixtures); 47,065 active |
+| Query | `GET /api/products/search?page=0&size=20` (blank `q`, all categories) |
+| Warmup / runs | 10 warmup requests, then 60 sequential searches |
+| p50 | 16.53 ms |
+| p95 | 17.98 ms |
+| max | 20.67 ms |
+
+Reproduce with MongoDB and the API running on the 50,007-document seed:
+
+```bash
+node scripts/benchmark.mjs
+bash scripts/explain-search.sh
+```
+
+`explain("executionStats")` on that collection:
+
+| Query | indexName | totalKeysExamined | totalDocsExamined | nReturned |
+| --- | --- | --- | --- | --- |
+| Prefix `alpha`, sort `nameKey,_id`, limit 20 | `products_active_nameKey_id` | 4 | 4 | 4 |
+| `TOOLS` + prefix `alpha`, same sort/limit | `products_active_category_nameKey_id` | 3 | 3 | 3 |
+| Broad active page, limit 20 | `products_active_nameKey_id` | 20 | 20 | 20 |
+| Exact count of active products | `products_active_nameKey_id` (`COUNT_SCAN`) | 47,066 | 0 | 0 |
+
+The page query itself stays bounded: the winning plan is an index scan plus fetch of at most `size` documents. Exact `total` is the expensive part of a broad search. `countDocuments({ active: true })` walks 47,066 index keys and examines no documents, which is acceptable at 50k rows and grows linearly with the matching set.
+
+Trade-offs:
+
+- `skip` / `limit` keeps the API simple and matches the spec page cap of 1000, but deep pages still walk skipped index keys. Cursor or keyset pagination (`nameKey` + `_id` after the last hit) avoids that skip cost.
+- Returning an exact `total` on every request is convenient for “Page X of Y”. A capped count (`limit` the count, or show “1000+”) would keep broad searches cheaper if the catalog grows well past this seed.
+- Two compound indexes cover the unfiltered and category-filtered shapes. Writes maintain both indexes; that is the cost of keeping prefix + category lookups on an index.
+
+Warmed p95 stayed well under the 200 ms diagnostic goal on this machine. Correctness still comes first: literal prefix bounds, `active=true`, deterministic sort, and server-side paging.
 
 ## AI tools and verification
 
 Implemented with Cursor (Grok 4.7). Checked with:
 
-- `cd backend && ./mvnw test`
-- `cd frontend && npm test`
+- `cd backend && ./mvnw test` — 58 tests, including `MongoProductSearchIntegrationTest` against Testcontainers MongoDB
+- `cd frontend && npm test` — 10 Vitest tests
 - `cd frontend && npm run build`
+- `cd frontend && npm run test:e2e` — 3 Playwright journeys
+- `node scripts/benchmark.mjs` and `bash scripts/explain-search.sh` on the 50,007-document seed
 
-Those runs cover the exercise cases: `q=" ALPHA "` with `TOOLS` returns `FIX-001`, `FIX-002`, `FIX-003` and not `FIX-004`; `q="A+B"` returns only `FIX-005`; `q=".*"` returns nothing; `OFFICE` + `alpha` returns `FIX-007`; unknown categories and out-of-range `page` / `size` / `q` return 400; page size 2 walks the three tool matches and then an empty page with `total=3` and `totalPages=2`. The UI tests cover debounced typing, stale responses, page reset, USD formatting, pagination, and the empty and error states.
-
-The same queries were also run against a local MongoDB server seeded with the 7 fixtures plus 200 generated products (207 documents, 195 active). Both compound indexes were present, and a tools prefix query used an index scan on `{active: 1, category: 1, nameKey: 1, _id: 1}`. The React page was checked in a browser: paging, the alpha and category filters, the empty `.*` search, USD prices, and a narrow viewport.
+Those runs cover the exercise cases: `q=" ALPHA "` with `TOOLS` returns `FIX-001`, `FIX-002`, `FIX-003` and not `FIX-004`; `q="A+B"` returns only `FIX-005`; `q=".*"` returns nothing; `OFFICE` + `alpha` returns `FIX-007`; unknown categories and out-of-range `page` / `size` / `q` return 400; page size 2 walks the three tool matches and then an empty page with `total=3` and `totalPages=2`. Both compound indexes are present on real MongoDB. The UI tests cover debounced typing, stale responses, page reset, USD formatting, pagination, and the empty and error states. Playwright repeats the search, paging, empty, error, and delayed-stale-response journeys in Chromium against the current search bar, cards, and theme toggle.
