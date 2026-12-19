@@ -31,7 +31,7 @@ import org.testcontainers.utility.DockerImageName;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Testcontainers
+@Testcontainers(disabledWithoutDocker = true)
 @TestPropertySource(properties = "catalog.generated-count=0")
 class MongoProductSearchIntegrationTest {
 

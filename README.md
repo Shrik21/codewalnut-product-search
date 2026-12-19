@@ -39,7 +39,7 @@ MongoDB listens on `mongodb://localhost:27017/searchhub`. Override it with `MONG
 
 ## Tests
 
-Fast backend tests use the `test` profile and an in-memory catalog that applies the same prefix bounds, active filter, sort, and pagination as MongoDB. The real-MongoDB integration test starts MongoDB 7 with Testcontainers and needs a working Docker daemon.
+Fast backend tests use the `test` profile and an in-memory catalog that applies the same prefix bounds, active filter, sort, and pagination as MongoDB. The real-MongoDB integration test starts MongoDB 7 with Testcontainers and needs a working Docker daemon; without Docker it is skipped, so `./mvnw test` still passes.
 
 ```bash
 cd backend && ./mvnw test
