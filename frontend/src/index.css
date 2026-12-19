@@ -1,0 +1,9 @@
+body {
+  background: #f4f6f8;
+}
+
+.price {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}

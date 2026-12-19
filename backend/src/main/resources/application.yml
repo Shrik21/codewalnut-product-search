@@ -1,0 +1,15 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: searchhub
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/searchhub}
+      auto-index-creation: true
+
+catalog:
+  # Always inserts the 7 fixtures. This count is the extra deterministic sample.
+  # Set CATALOG_GENERATED_COUNT=50000 for 50,007 documents total.
+  generated-count: ${CATALOG_GENERATED_COUNT:200}
