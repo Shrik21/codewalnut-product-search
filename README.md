@@ -2,6 +2,63 @@
 
 Catalog product search: a small Spring Boot API and a React page. Search matches the start of a product name, optionally limited to one category, and pages on the server.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Client["Frontend (React + Vite :5173)"]
+        UI["SearchPage<br/>300ms debounce · page reset<br/>AbortController · sequence guard"]
+    end
+
+    subgraph API["Backend (Spring Boot :8080)"]
+        Ctrl["ProductSearchController<br/>GET /api/products/search"]
+        Svc["ProductSearchService<br/>validation · literal prefix bounds"]
+        Port["ProductCatalog (port)"]
+        MongoImpl["MongoProductCatalog"]
+        MemImpl["InMemoryProductCatalog<br/>(test profile)"]
+        Seeder["CatalogSeeder (on startup)<br/>7 fixtures + 200 / 50,000 sample"]
+    end
+
+    subgraph DB["MongoDB 7 (searchhub.products)"]
+        Col[("products collection")]
+        Idx1["Index: { active, nameKey, _id }"]
+        Idx2["Index: { active, category, nameKey, _id }"]
+    end
+
+    UI -- "/api/products/search" --> Ctrl
+    Ctrl --> Svc
+    Svc --> Port
+    Port --> MongoImpl
+    Port -. "unit tests" .-> MemImpl
+    MongoImpl -- "range query + exact count" --> Col
+    Seeder -- "auto-seed + ensure indexes" --> Col
+    Col --- Idx1
+    Col --- Idx2
+```
+
+## Search Request Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant React as React SearchPage
+    participant API as Spring Boot API
+    participant Mongo as MongoDB (products)
+
+    User->>React: Type query or pick category
+    Note over React: Reset page to 0<br/>Debounce text input (300ms)<br/>Abort previous in-flight request<br/>Increment request sequence ID
+    React->>API: GET /api/products/search?q=...&category=...&page=0&size=20
+    Note over API: Validate q, category, page, size<br/>Trim & lowercase q (Locale.ROOT)<br/>Build half-open bounds [prefix, upperBound)
+    API->>Mongo: find(active=true, prefix bounds, sort nameKey/_id, skip/limit)
+    Mongo-->>API: Bounded page of matching products (IXSCAN + FETCH)
+    API->>Mongo: countDocuments(same filter)
+    Mongo-->>API: Exact total count (COUNT_SCAN)
+    API-->>React: 200 OK { items, page, size, total, totalPages }
+    Note over React: Verify sequence ID matches latest request<br/>(ignore any stale response)
+    React-->>User: Render cards/table & Previous/Next pagination
+```
+
 ## Run locally
 
 Requirements: Java 21, Node.js 20+, and Docker (for MongoDB).
@@ -88,6 +145,11 @@ The React page uses a combined search bar, card or table results, and optional d
 
 ## Performance & Scaling
 
+On the full **50,007-document** seed (47,065 active), warmed broad-search latency stayed well under the 200 ms p95 goal: **p50 31.15 ms · p95 40.27 ms · max 48.42 ms** locally on Windows (and **p50 16.53 ms · p95 17.98 ms · max 20.67 ms** on a 4 vCPU Linux VM with MongoDB in Docker).
+
+<details>
+<summary>Benchmark details &amp; reproduction commands (50,007 documents)</summary>
+
 Measured on a local Windows machine after seeding the full catalog:
 
 | Item | Value |
@@ -108,7 +170,12 @@ node scripts/benchmark.mjs
 bash scripts/explain-search.sh
 ```
 
-`explain("executionStats")` on that collection:
+</details>
+
+<details>
+<summary>MongoDB <code>explain("executionStats")</code> &amp; scaling trade-offs</summary>
+
+`explain("executionStats")` on the 50,007-document collection:
 
 | Query | indexName | totalKeysExamined | totalDocsExamined | nReturned |
 | --- | --- | --- | --- | --- |
@@ -125,7 +192,9 @@ Trade-offs:
 - Returning an exact `total` on every request is convenient for “Page X of Y”. A capped count (`limit` the count, or show “1000+”) would keep broad searches cheaper if the catalog grows well past this seed.
 - Two compound indexes cover the unfiltered and category-filtered shapes. Writes maintain both indexes; that is the cost of keeping prefix + category lookups on an index.
 
-Warmed p95 stayed well under the 200 ms diagnostic goal on this machine (an earlier run on a 4 vCPU Linux VM with MongoDB in Docker gave p50 16.53 ms, p95 17.98 ms, max 20.67 ms). Correctness still comes first: literal prefix bounds, `active=true`, deterministic sort, and server-side paging.
+Correctness still comes first: literal prefix bounds, `active=true`, deterministic sort, and server-side paging.
+
+</details>
 
 ## AI tools and verification
 
