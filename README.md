@@ -88,18 +88,18 @@ The React page uses a combined search bar, card or table results, and optional d
 
 ## Performance & Scaling
 
-Measured on this Linux VM after seeding the full catalog:
+Measured on a local Windows machine after seeding the full catalog:
 
 | Item | Value |
 | --- | --- |
-| Hardware | 4 vCPU Intel Xeon, 15 GiB RAM, Linux 6.12 |
-| Runtime | OpenJDK 21.0.13, MongoDB 7.0.50 in Docker, API on the same host |
+| Hardware | AMD Ryzen 7 5800H (8 cores / 16 threads), 15.4 GiB RAM, Windows 11 |
+| Runtime | Java 21.0.1, MongoDB 7.0 (local Windows service), API on the same host |
 | Seed | 50,007 documents (50,000 generated + 7 fixtures); 47,065 active |
 | Query | `GET /api/products/search?page=0&size=20` (blank `q`, all categories) |
 | Warmup / runs | 10 warmup requests, then 60 sequential searches |
-| p50 | 16.53 ms |
-| p95 | 17.98 ms |
-| max | 20.67 ms |
+| p50 | 31.15 ms |
+| p95 | 40.27 ms |
+| max | 48.42 ms |
 
 Reproduce with MongoDB and the API running on the 50,007-document seed:
 
@@ -125,7 +125,7 @@ Trade-offs:
 - Returning an exact `total` on every request is convenient for “Page X of Y”. A capped count (`limit` the count, or show “1000+”) would keep broad searches cheaper if the catalog grows well past this seed.
 - Two compound indexes cover the unfiltered and category-filtered shapes. Writes maintain both indexes; that is the cost of keeping prefix + category lookups on an index.
 
-Warmed p95 stayed well under the 200 ms diagnostic goal on this machine. Correctness still comes first: literal prefix bounds, `active=true`, deterministic sort, and server-side paging.
+Warmed p95 stayed well under the 200 ms diagnostic goal on this machine (an earlier run on a 4 vCPU Linux VM with MongoDB in Docker gave p50 16.53 ms, p95 17.98 ms, max 20.67 ms). Correctness still comes first: literal prefix bounds, `active=true`, deterministic sort, and server-side paging.
 
 ## AI tools and verification
 
