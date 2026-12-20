@@ -9,6 +9,25 @@ spring:
       uri: ${MONGODB_URI:mongodb://localhost:27017/searchhub}
       auto-index-creation: true
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: SearchHub
+    description: Product search API (Spring Boot + MongoDB)
+
 catalog:
   # Always inserts the 7 fixtures. This count is the extra deterministic sample.
   # Set CATALOG_GENERATED_COUNT=50000 for 50,007 documents total.

@@ -119,6 +119,8 @@ npm run test:e2e
 
 Interactive docs: Swagger UI at http://localhost:8080/swagger-ui.html, OpenAPI JSON at http://localhost:8080/v3/api-docs (served by the backend while it runs).
 
+Operations (Spring Boot Actuator): `GET /actuator/health` (includes MongoDB, liveness and readiness probes), `/actuator/info` and `/actuator/metrics`. Everything else (env, beans, etc.) is deliberately not exposed.
+
 `GET /api/products/search`
 
 | Param | Default | Rules |
@@ -214,7 +216,7 @@ Correctness still comes first: literal prefix bounds, `active=true`, determinist
 
 Implemented with Cursor (Grok 4.7). Checked with:
 
-- `cd backend && ./mvnw test` — 109 tests (unit tests for validation, in-memory catalog, paging, prefix bounds, models; MockMvc API tests; OpenAPI/Swagger docs tests); 9 of them are `MongoProductSearchIntegrationTest` against Testcontainers MongoDB and are skipped when Docker is not available
+- `cd backend && ./mvnw test` — 113 tests (unit tests for validation, in-memory catalog, paging, prefix bounds, models; MockMvc API tests; OpenAPI/Swagger docs tests; Actuator endpoint tests); 9 of them are `MongoProductSearchIntegrationTest` against Testcontainers MongoDB and are skipped when Docker is not available
 - `cd frontend && npm test` — 38 Vitest tests (search page behavior, API client, USD formatting, layout and theme toggles)
 - `cd frontend && npm run build`
 - `cd frontend && npm run test:e2e` — 3 Playwright journeys
