@@ -214,8 +214,8 @@ Correctness still comes first: literal prefix bounds, `active=true`, determinist
 
 Implemented with Cursor (Grok 4.7). Checked with:
 
-- `cd backend && ./mvnw test` — 53 tests; 9 of them are `MongoProductSearchIntegrationTest` against Testcontainers MongoDB and are skipped when Docker is not available
-- `cd frontend && npm test` — 10 Vitest tests
+- `cd backend && ./mvnw test` — 109 tests (unit tests for validation, in-memory catalog, paging, prefix bounds, models; MockMvc API tests; OpenAPI/Swagger docs tests); 9 of them are `MongoProductSearchIntegrationTest` against Testcontainers MongoDB and are skipped when Docker is not available
+- `cd frontend && npm test` — 38 Vitest tests (search page behavior, API client, USD formatting, layout and theme toggles)
 - `cd frontend && npm run build`
 - `cd frontend && npm run test:e2e` — 3 Playwright journeys
 - `node scripts/benchmark.mjs` and `bash scripts/explain-search.sh` on the 50,007-document seed
