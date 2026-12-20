@@ -117,6 +117,8 @@ npm run test:e2e
 
 ## API
 
+Interactive docs: Swagger UI at http://localhost:8080/swagger-ui.html, OpenAPI JSON at http://localhost:8080/v3/api-docs (served by the backend while it runs).
+
 `GET /api/products/search`
 
 | Param | Default | Rules |
@@ -131,6 +133,18 @@ Invalid values return HTTP 400 and a JSON body (`status`, `error`, `message`, `e
 Only active products are returned. Results are ordered by normalized name, then id. `nameKey` and `active` are not in the response.
 
 ## Design
+
+### Where the data comes from
+
+All search results come from MongoDB, not from files or memory: database `searchhub`, collection `products` (`mongodb://localhost:27017/searchhub`, or `MONGODB_URI`).
+
+- On startup `CatalogSeeder` inserts the 7 fixed fixtures (`FIX-001` to `FIX-007`) plus a deterministic generated sample (200 by default, 50,000 with `CATALOG_GENERATED_COUNT=50000`) and ensures both indexes exist.
+- Seeding only happens when the collection is empty. If the document count differs from what the setting expects, the seeder logs a warning and leaves the data alone. Drop the collection or database to reseed.
+- Every search is a MongoDB query: the active filter, prefix range, category, sort, `skip` / `limit` and the exact count all run in the database. Nothing is filtered or paged in Java or in the browser.
+- The fast unit and API tests use an in-memory copy of the same rules instead, so they never touch your database. Only the Testcontainers integration test uses a real (temporary) MongoDB.
+- Any MongoDB 7 instance works. Docker Compose is the documented way, but a locally installed MongoDB service listening on port 27017 is fine too.
+
+### Schema and queries
 
 Products live in MongoDB collection `products`.
 

@@ -1,5 +1,11 @@
 package com.codewalnut.searchhub.web;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
-public record ApiError(int status, String error, String message, List<String> errors) {}
+@Schema(description = "Error body returned for invalid requests")
+public record ApiError(
+    @Schema(example = "400") int status,
+    @Schema(example = "Bad Request") String error,
+    @Schema(example = "size must be an integer between 1 and 100") String message,
+    List<String> errors) {}
